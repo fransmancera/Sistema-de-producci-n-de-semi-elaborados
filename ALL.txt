@@ -1,0 +1,1174 @@
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_maquina_validation_1`(IN `p_nombre_maquina` VARCHAR(30))
+SELECT nombre_maquina FROM maquina WHERE nombre_maquina = p_nombre_maquina$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_matriz_validation_1`(IN `p_nombre_matriz` VARCHAR(30), IN `p_id_matriz` INT(30))
+SELECT nombre_matriz FROM matriz WHERE nombre_matriz = p_nombre_matriz AND id_matriz != p_id_matriz AND state_matriz = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_new_maquina`(
+    IN p_nombre_maquina VARCHAR(30)
+)
+BEGIN
+    
+    DECLARE last_id INT;
+    DECLARE state INT;
+
+    SELECT MAX(id_maquina) INTO last_id FROM maquina;
+
+    -- Si no hay registros, iniciar en 1
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    SET state = 1;
+
+    -- Insertar el nuevo registro
+    INSERT INTO maquina (
+    	id_maquina,
+	nombre_maquina,
+        state_maquina
+    ) VALUES (
+        last_id + 1,
+        p_nombre_maquina,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_new_matriz`(IN `p_nombre_matriz` VARCHAR(30), IN `p_n_piezas_matriz` INT, IN `p_porcentaje_no_productivo_matriz` FLOAT, IN `p_id_producto` INT)
+BEGIN
+    
+    DECLARE last_id INT;
+    DECLARE state INT;
+
+    -- Obtener el último id_matriz
+    SELECT MAX(id_matriz) INTO last_id FROM matriz;
+
+    -- Si no hay registros, iniciar en 1
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    SET state = 1;
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO matriz (
+    	id_matriz,
+        nombre_matriz,
+	n_piezas_matriz,
+	porcentaje_no_productivo_matriz,
+        id_producto,
+	state_matriz
+    ) VALUES (
+        last_id + 1,
+        p_nombre_matriz,
+        p_n_piezas_matriz,
+	p_porcentaje_no_productivo_matriz,
+	p_id_producto,
+	state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_new_personal`(
+    IN p_dni_user INT,
+    IN p_full_name_user VARCHAR(50)
+)
+BEGIN
+   
+    DECLARE last_id INT;
+    DECLARE state INT;
+
+    -- Obtener el último id_personal
+    SELECT MAX(id_personal) INTO last_id FROM personal;
+
+        -- Si no hay registros, iniciar en 1
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    SET state = 1;
+
+    INSERT INTO personal (
+	id_personal,
+	nombre_completo_personal,
+	dni_user,
+        state_personal
+    ) VALUES (
+	last_id + 1,
+        p_full_name_user,
+	p_dni_user,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_new_produccion`(IN `p_golpes` INT, IN `p_turno` VARCHAR(30), IN `p_peso_descarte` FLOAT, IN `p_fecha_produccion` DATE, IN `p_id_producto` INT, IN `p_id_maquina` INT, IN `p_id_matriz` INT, IN `p_id_personal` INT)
+BEGIN
+    
+    -- Autoincremento del id_produccion
+    DECLARE last_id INT; -- Declaro last_id para el valor intermedio de id_produccion (PASO 1)
+    DECLARE piezas INT; -- Declaro piezas para el (PASO 2)
+    DECLARE unidades INT; -- Declaro unidades para el (PASO 2)
+    DECLARE unidades_descartadas INT; -- (PASO 3)
+    DECLARE peso_unidad FLOAT; -- (PASO 3)
+    DECLARE unidades_reales INT; -- (PASO 4)
+    DECLARE peso_material_productivo FLOAT; -- (PASO 5)
+    DECLARE peso_fleje FLOAT; -- (PASO 6)
+    DECLARE porcentaje_no_productivo FLOAT; -- (PASO 6)
+    DECLARE peso_material_total_producido FLOAT; -- (PASO 6)
+    DECLARE porcentaje_material_productivo FLOAT; -- (PASO 6)
+    DECLARE peso_material_no_productivo FLOAT; -- (PASO 7)
+    DECLARE state INT; -- (PASO 8)
+
+    -- Obtener el último id_produccion (PASO 1)
+    SELECT MAX(id_produccion) INTO last_id FROM produccion;
+
+    -- Obtener el número de piezas por matriz (PASO 2)
+    SELECT n_piezas_matriz INTO piezas FROM matriz WHERE id_matriz = p_id_matriz;
+
+    -- Obtener el peso de unidad por producto (PASO 3)
+    SELECT peso_unidad_producto INTO peso_unidad FROM producto WHERE id_producto = p_id_producto;
+   
+    -- Obtener el porcentaje de material no productivo de la matriz (PASO 6)
+    SELECT porcentaje_no_productivo_matriz INTO porcentaje_no_productivo FROM matriz WHERE id_matriz = p_id_matriz;
+   
+    -- Si no hay registros, iniciar en 1 (PASO 1)
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    -- Calcular las unidades producidas (PASO 2)
+    SET unidades = p_golpes * piezas;
+	
+    -- Calcular las unidades descartadas (PASO 3)
+    SET unidades_descartadas = p_peso_descarte / peso_unidad;
+    SET unidades_descartadas = CAST(unidades_descartadas AS INT);
+
+    -- Calcular las unidades reales (PASO 4)
+    SET unidades_reales = unidades - unidades_descartadas;
+
+    -- Calcular el peso del material productivo (PASO 5)
+    SET peso_material_productivo = unidades_reales * peso_unidad;
+
+    -- Calcular el fleje usado en producción (PASO 6)
+    SET peso_material_total_producido = peso_material_productivo + p_peso_descarte;
+    SET porcentaje_material_productivo = 100 - porcentaje_no_productivo;
+    SET peso_fleje = (100 * peso_material_total_producido) / porcentaje_material_productivo;
+
+    -- Calcular el peso del material no productivo (PASO 7)
+    SET peso_material_no_productivo = peso_fleje - (peso_material_productivo + p_peso_descarte);
+
+    -- Validar p_golpes (PASO 3)
+    IF p_golpes < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cantidad de golpes no puede ser negativo.';
+    END IF;
+
+    -- Validar unidades_descartadas (PASO 3)
+    IF unidades_descartadas < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Las unidades descartadas no pueden ser negativas.';
+    END IF;
+    
+    -- Validar peso_material_productivo (PASO 5)
+    IF peso_material_productivo < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del material productivo no puede ser negativo.';
+    END IF;
+
+    -- Validar peso_material_productivo (PASO 6)
+    IF peso_fleje < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del fleje no puede ser negativo.';
+    END IF;
+
+    -- Validar peso_material_no_productivo (PASO 7)
+    IF peso_material_no_productivo < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del material no productivo no puede ser negativo.';
+    END IF;
+
+    SET state = 1; -- (PASO 8)
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO produccion (
+        id_produccion,
+        peso_fleje_produccion,
+        golpes_produccion,
+        turno_produccion,
+        peso_material_productivo_produccion,
+        peso_material_no_productivo_produccion,
+        peso_descarte_produccion,
+        unidades_producidas_reales_produccion,
+        unidades_producidas_produccion,
+        unidades_descartadas_produccion,
+        fecha_produccion,
+        id_producto,
+        id_maquina,
+        id_matriz,
+        id_personal,
+        state_produccion
+    ) VALUES (
+        -- (PASO 1)
+        last_id + 1,
+        -- (PASO 6)
+        peso_fleje,
+        p_golpes,
+        p_turno,
+        -- (PASO 5)
+        peso_material_productivo,
+        -- (PASO 7)
+        peso_material_no_productivo,
+        p_peso_descarte,
+        -- (PASO 4)
+        unidades_reales,
+        -- (PASO 2)
+        unidades,
+        -- (PASO 3)
+        unidades_descartadas,
+        p_fecha_produccion,
+        p_id_producto,
+        p_id_maquina,
+        p_id_matriz,
+        p_id_personal,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_new_product`(
+    IN p_nombre_producto VARCHAR(30),
+    IN p_peso_unidad_producto FLOAT
+)
+BEGIN
+    
+    DECLARE state INT;
+    DECLARE last_id INT;
+
+    -- Obtener el último id_producto
+    SELECT MAX(id_producto) INTO last_id FROM producto;
+
+    -- Si no hay registros, iniciar en 1
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    SET state = 1;  
+
+    -- Inserción del nuevo producto
+    INSERT INTO producto (
+    	id_producto,
+	nombre_producto,
+	peso_unidad_producto,
+	state_producto
+    ) VALUES (
+        last_id + 1,
+        p_nombre_producto,
+	p_peso_unidad_producto,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_add_product_validation_1`(IN `p_nombre_producto` VARCHAR(30))
+SELECT nombre_producto FROM producto WHERE nombre_producto = p_nombre_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_allow_product`(IN `p_id_producto` INT)
+UPDATE producto
+	SET state_producto = 1
+WHERE id_producto = p_id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_machine_produccion`()
+SELECT id_maquina, nombre_maquina FROM maquina WHERE state_maquina = 1 ORDER BY id_maquina$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_maquina`(IN `p_id_maquina` INT)
+SELECT nombre_maquina FROM maquina WHERE id_maquina = p_id_maquina AND state_maquina = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_maquina_table`()
+SELECT * FROM maquina WHERE state_maquina = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_matriz`(IN `p_id_matriz` INT)
+SELECT nombre_matriz FROM matriz WHERE id_matriz = p_id_matriz AND state_matriz = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_matriz_production`()
+SELECT id_matriz, nombre_matriz FROM matriz WHERE state_matriz = 1 ORDER BY id_matriz$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_matriz_table`()
+SELECT 
+	matriz.id_matriz,
+    matriz.nombre_matriz, 
+    matriz.n_piezas_matriz, 
+    matriz.porcentaje_no_productivo_matriz, 
+    producto.nombre_producto
+FROM 
+    matriz
+INNER JOIN 
+    producto ON matriz.id_producto = producto.id_producto
+WHERE state_matriz = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_personal`(IN `p_id_personal` INT)
+SELECT nombre_completo_personal FROM personal WHERE id_personal = p_id_personal AND state_personal = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_personal_produccion`()
+SELECT id_personal, nombre_completo_personal FROM personal WHERE state_personal = 1 ORDER BY id_personal$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_personal_table`()
+SELECT nombre_completo_personal, dni_user FROM personal WHERE state_personal = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_personal_table_to_enable`()
+SELECT nombre_completo_personal, dni_user FROM personal WHERE state_personal = 0$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_personal_unabled`()
+SELECT u.id_user, u.dni_user, u.full_name_user
+FROM users u
+LEFT JOIN personal p ON u.dni_user = p.dni_user
+WHERE u.role_user = 'Operario' AND u.state_users = 1
+  AND p.dni_user IS NULL$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_produccion_table`()
+SELECT 
+    produccion.id_produccion,
+    produccion.peso_fleje_produccion,
+    produccion.golpes_produccion,
+    produccion.turno_produccion,
+    produccion.peso_material_productivo_produccion,
+    produccion.peso_material_no_productivo_produccion,
+    produccion.peso_descarte_produccion,
+    produccion.golpes_produccion,
+    produccion.unidades_producidas_reales_produccion,
+    produccion.unidades_producidas_produccion,
+    produccion.unidades_descartadas_produccion,
+    produccion.fecha_produccion,
+    producto.nombre_producto, -- produccion.id_producto
+    maquina.nombre_maquina, -- produccion.id_maquina
+    matriz.nombre_matriz, -- produccion.id_matriz
+    personal.nombre_completo_personal -- produccion.id_personal
+FROM produccion
+INNER JOIN producto ON produccion.id_producto = producto.id_producto
+INNER JOIN maquina ON produccion.id_maquina = maquina.id_maquina
+INNER JOIN matriz ON produccion.id_matriz = matriz.id_matriz  -- Corregido un error en la tabla matriz
+INNER JOIN personal ON produccion.id_personal = personal.id_personal
+WHERE 
+    state_produccion = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_produccion_table_filtered`(IN `p_fecha_desde` DATE, IN `p_fecha_hasta` DATE)
+SELECT 
+    produccion.id_produccion,
+    produccion.peso_fleje_produccion,
+    produccion.golpes_produccion,
+    produccion.turno_produccion,
+    produccion.peso_material_productivo_produccion,
+    produccion.peso_material_no_productivo_produccion,
+    produccion.peso_descarte_produccion,
+    produccion.golpes_produccion,
+    produccion.unidades_producidas_reales_produccion,
+    produccion.unidades_producidas_produccion,
+    produccion.unidades_descartadas_produccion,
+    produccion.fecha_produccion,
+    producto.nombre_producto, -- produccion.id_producto
+    maquina.nombre_maquina, -- produccion.id_maquina
+    matriz.nombre_matriz, -- produccion.id_matriz
+    personal.nombre_completo_personal -- produccion.id_personal
+FROM produccion
+INNER JOIN producto ON produccion.id_producto = producto.id_producto
+INNER JOIN maquina ON produccion.id_maquina = maquina.id_maquina
+INNER JOIN matriz ON produccion.id_matriz = matriz.id_matriz  -- Corregido un error en la tabla matriz
+INNER JOIN personal ON produccion.id_personal = personal.id_personal
+WHERE 
+    state_produccion = 1 
+    AND fecha_produccion BETWEEN p_fecha_desde AND p_fecha_hasta$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_product`(IN `p_id_producto` INT)
+SELECT nombre_producto FROM producto WHERE id_producto = p_id_producto AND state_producto = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_products`()
+SELECT id_producto, nombre_producto FROM producto WHERE state_producto = 1 ORDER BY id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_products_table_available`()
+SELECT id_producto, nombre_producto, peso_unidad_producto FROM producto
+WHERE state_producto = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_products_table_unavailable`()
+SELECT id_producto, nombre_producto, peso_unidad_producto FROM producto
+WHERE state_producto = 0$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_users_admin_admission_query`()
+SELECT dni_user, full_name_user, adress_user, account_name_user, role_user, state_users FROM users$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_bring_users_query`()
+SELECT id_user, dni_user, full_name_user, adress_user, account_name_user FROM users$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_delete_maquina`(IN `p_id_maquina` INT)
+UPDATE maquina
+	SET state_maquina = 0
+WHERE id_maquina = p_id_maquina$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_delete_matriz`(IN `p_id_matriz` INT)
+UPDATE matriz
+	SET state_matriz = 0
+WHERE id_matriz = p_id_matriz$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_delete_product`(IN `p_id_producto` INT)
+UPDATE producto
+	SET state_producto = 0
+WHERE id_producto = p_id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_delete_production`(IN `p_id_produccion` INT)
+UPDATE produccion
+	SET state_produccion = 0
+WHERE id_produccion = p_id_produccion$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_delete_role_user`(
+    IN p_dni_user INT
+)
+BEGIN
+
+    DECLARE delete_role VARCHAR(30);
+
+    SET delete_role = 'Default';
+
+    -- "Borrar rol del usuario"
+    UPDATE users
+    SET role_user = delete_role 
+    WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_disable_user`(
+    IN p_dni_user INT
+)
+BEGIN
+
+    DECLARE disable_user VARCHAR(30);
+    SET disable_user = 0;
+
+    -- Deshabilitar usuario
+    UPDATE users
+    SET state_users = disable_user 
+    WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_disable_user_personal`(
+    IN p_dni_user INT
+)
+BEGIN
+
+    UPDATE personal
+    SET state_personal = 0 WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_produccion`(IN `p_id_produccion` INT, IN `p_golpes_produccion_new` INT, IN `p_turno_produccion_new` VARCHAR(50), IN `p_peso_descarte_produccion_new` FLOAT, IN `p_fecha_produccion_new` DATE, IN `p_id_producto_new` INT, IN `p_id_maquina_new` INT, IN `p_id_matriz_new` INT, IN `p_id_personal_new` INT)
+BEGIN
+    DECLARE piezas INT;
+    DECLARE peso_unidad FLOAT;
+    DECLARE porcentaje_no_productivo FLOAT;
+    DECLARE unidades INT;
+    DECLARE unidades_descartadas INT;
+    DECLARE unidades_reales INT;
+    DECLARE peso_material_productivo FLOAT;
+    DECLARE peso_material_total_producido FLOAT;
+    DECLARE porcentaje_material_productivo FLOAT;
+    DECLARE peso_fleje FLOAT;
+    DECLARE peso_material_no_productivo FLOAT;
+    -- Obtener el número de piezas por matriz
+    SELECT n_piezas_matriz INTO piezas FROM matriz WHERE id_matriz = p_id_matriz_new;
+    -- Obtener el peso de unidad por producto
+    SELECT peso_unidad_producto INTO peso_unidad FROM producto WHERE id_producto = p_id_producto_new;
+    -- Obtener el porcentaje de material no productivo de la matriz
+    SELECT porcentaje_no_productivo_matriz INTO porcentaje_no_productivo FROM matriz WHERE id_matriz = p_id_matriz_new;
+    -- Calcular las unidades producidas
+    SET unidades = p_golpes_produccion_new * piezas;
+    -- Calcular las unidades descartadas
+    SET unidades_descartadas = p_peso_descarte_produccion_new / peso_unidad;
+    SET unidades_descartadas = CAST(unidades_descartadas AS INT);
+    -- Calcular las unidades reales
+    SET unidades_reales = unidades - unidades_descartadas;
+    -- Calcular el peso del material productivo
+    SET peso_material_productivo = unidades_reales * peso_unidad;
+    -- Calcular el fleje usado en producción
+    SET peso_material_total_producido = peso_material_productivo + p_peso_descarte_produccion_new;
+    SET porcentaje_material_productivo = 100 - porcentaje_no_productivo;
+    SET peso_fleje = (100 * peso_material_total_producido) / porcentaje_material_productivo;
+    -- Calcular el peso del material no productivo
+    SET peso_material_no_productivo = peso_fleje - (peso_material_productivo + p_peso_descarte_produccion_new);
+    UPDATE produccion
+	SET golpes_produccion = p_golpes_produccion_new,
+    turno_produccion = p_turno_produccion_new,
+    peso_descarte_produccion = p_peso_descarte_produccion_new,
+    fecha_produccion = p_fecha_produccion_new,
+    id_producto = p_id_producto_new,
+    id_maquina = p_id_maquina_new,
+    id_matriz = p_id_matriz_new,
+    id_personal = p_id_personal_new,
+    peso_fleje_produccion = peso_fleje,
+    peso_material_productivo_produccion = peso_material_productivo,
+    peso_material_no_productivo_produccion = peso_material_no_productivo,
+    unidades_producidas_reales_produccion = unidades_reales,
+    unidades_producidas_produccion = unidades,
+    unidades_descartadas_produccion = unidades_descartadas
+	WHERE id_produccion = p_id_produccion;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_produccion_1`(IN `p_id_matriz_new` INT)
+BEGIN
+    DECLARE piezas INT;
+    -- Obtener el número de piezas por matriz
+    SELECT n_piezas_matriz INTO piezas FROM matriz WHERE id_matriz = p_id_matriz_new;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_product_validation_1`(IN `p_id_producto` INT(30), IN `p_nombre_producto` VARCHAR(30))
+SELECT nombre_producto FROM producto WHERE nombre_producto = p_nombre_producto AND id_producto != p_id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_role_user`(IN `p_dni_user` INT, IN `p_role_user` VARCHAR(30))
+BEGIN
+
+	-- "Editar rol del usuario"
+    UPDATE users
+    SET role_user = p_role_user
+    WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_task_admin_roles_select`(IN `p_dni_user` INT)
+SELECT * FROM users WHERE dni_user = p_dni_user$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_user`(IN `p_id_user` INT, IN `p_dni_user` INT, IN `p_full_name_user` VARCHAR(50), IN `p_address_user` VARCHAR(50), IN `p_account_name_user` VARCHAR(50))
+BEGIN
+
+-- "Editar usuario"
+UPDATE users
+SET dni_user = p_dni_user,
+full_name_user = p_full_name_user,
+adress_user = p_address_user,
+account_name_user = p_account_name_user
+WHERE id_user = p_id_user;
+	
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_user_control_1`(
+    IN p_id_user INT,
+    IN p_dni_user INT
+)
+BEGIN
+	
+-- Verificar que no se repita el DNI
+SELECT dni_user FROM users WHERE dni_user = p_dni_user AND id_user != p_id_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_user_control_2`(
+    IN p_id_user INT,
+    IN p_address_user VARCHAR(50)
+)
+BEGIN
+	
+-- Verificar que no se repita el EMAIL
+SELECT adress_user FROM users WHERE adress_user = p_address_user AND id_user != p_id_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_edit_user_control_3`(
+    IN p_id_user INT,
+    IN p_account_name_user VARCHAR(50)
+)
+BEGIN
+	
+-- Verificar que no se repita el USUARIO
+SELECT account_name_user FROM users WHERE account_name_user = p_account_name_user AND id_user != p_id_user;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_enable_user`(
+    IN p_dni_user INT
+)
+BEGIN
+
+    DECLARE enable_user VARCHAR(30);
+    SET enable_user = 1;
+
+    -- Habilitar usuario
+    UPDATE users
+    SET state_users = enable_user 
+    WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_enable_user_personal`(
+    IN p_dni_user INT
+)
+BEGIN
+
+    UPDATE personal
+    SET state_personal = 1 WHERE dni_user = p_dni_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_hashed_password_query`(IN `p_address_user` VARCHAR(50))
+SELECT * FROM users WHERE adress_user = p_address_user LIMIT 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_maquina`(
+    IN p_nombre_maquina VARCHAR(30)
+)
+BEGIN
+    
+    DECLARE last_id INT; -- (PASO 1)
+    DECLARE state INT; -- (PASO 2)
+
+    -- Obtener el último id_matriz (PASO 1)
+    SELECT MAX(id_maquina) INTO last_id FROM maquina;
+
+    -- Si no hay registros, iniciar en 1 (PASO 1)
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+	
+    -- Validación del nombre de la máquina
+    IF p_nombre_maquina IS NULL THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Inserte el nombre de la máquina.';
+    END IF;
+
+    SET state = 1;
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO maquina (
+    	id_maquina,
+	nombre_maquina,
+        state_maquine
+    ) VALUES (
+        last_id + 1,
+        p_nombre_maquina,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_matriz`(
+    IN p_nombre_matriz VARCHAR(30),
+    IN p_n_piezas_matriz INT,
+    IN p_porcentaje_no_productivo_matriz FLOAT,
+    IN p_id_producto INT
+)
+BEGIN
+    
+    DECLARE last_id INT; -- (PASO 1)
+    DECLARE state INT; -- (PASO 2)
+
+    -- Obtener el último id_matriz (PASO 1)
+    SELECT MAX(id_matriz) INTO last_id FROM matriz;
+
+    -- Si no hay registros, iniciar en 1 (PASO 1)
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+	
+    -- Validación del nombre de la matriz
+    IF p_nombre_matriz IS NULL THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Inserte el nombre de la matriz.';
+    END IF;
+
+    SET state = 1;
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO matriz (
+    	id_matriz,
+        nombre_matriz,
+	n_piezas_matriz,
+	porcentaje_no_productivo_matriz,
+        id_producto,
+	state_matriz
+    ) VALUES (
+        last_id + 1,
+        p_nombre_matriz,
+        p_n_piezas_matriz,
+	p_porcentaje_no_productivo_matriz,
+	p_id_producto,
+	state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_personal`(
+    IN p_id_personal INT,
+    IN p_nombre_completo_personal VARCHAR(30)
+)
+BEGIN
+   
+    DECLARE dni INT; -- Declaro la variable del dni
+    DEClARE state INT; -- (PASO 2)
+
+    SELECT dni_user INTO dni FROM users WHERE dni_user = p_id_personal;   
+
+    -- Validar id de parte de los users
+    IF p_id_personal != dni THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El personal no posee un usuario en el sistema.';
+    END IF;
+
+    SET state = 1; -- (PASO 2)
+
+    INSERT INTO personal (
+    	id_personal,
+	nombre_completo_personal,
+        state_personal
+    ) VALUES (
+        p_id_personal,
+        p_nombre_completo_personal,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_produccion`(
+    -- se sacó peso_fleje (PASO 6)
+    IN p_golpes INT,
+    IN p_turno VARCHAR(30),
+    -- se sacó peso_material_productivo (PASO 5) 
+    -- se sacó peso_material_no_productivo (PASO 7)
+    IN p_peso_descarte FLOAT,
+    -- se sacó unidades_reales (PASO 4) 
+    -- se sacó unidades_producidas (PASO 2)
+    -- se sacó unidades_descartadas (PASO 3)
+    IN p_fecha_produccion DATE,
+    IN p_id_producto INT,
+    IN p_id_maquina INT,
+    IN p_id_matriz INT,
+    IN p_id_personal INT
+)
+BEGIN
+    
+    -- Autoincremento del id_produccion
+    DECLARE last_id INT; -- Declaro last_id para el valor intermedio de id_produccion (PASO 1)
+    DECLARE piezas INT; -- Declaro piezas para el (PASO 2)
+    DECLARE unidades INT; -- Declaro unidades para el (PASO 2)
+    DECLARE unidades_descartadas INT; -- (PASO 3)
+    DECLARE peso_unidad FLOAT; -- (PASO 3)
+    DECLARE unidades_reales INT; -- (PASO 4)
+    DECLARE peso_material_productivo FLOAT; -- (PASO 5)
+    DECLARE peso_fleje FLOAT; -- (PASO 6)
+    DECLARE porcentaje_no_productivo FLOAT; -- (PASO 6)
+    DECLARE peso_material_no_productivo FLOAT; -- (PASO 7)
+    DECLARE state INT; -- (PASO 8)
+
+    -- Obtener el último id_produccion (PASO 1)
+    SELECT MAX(id_produccion) INTO last_id FROM produccion;
+
+    -- Obtener el número de piezas por matriz (PASO 2)
+    SELECT n_piezas_matriz INTO piezas FROM matriz WHERE id_matriz = p_id_matriz;
+
+    -- Obtener el peso de unidad por producto (PASO 3)
+    SELECT peso_unidad_producto INTO peso_unidad FROM producto WHERE id_producto = p_id_producto;
+   
+    -- Obtener el porcentaje de material no productivo de la matriz (PASO 6)
+    SELECT porcentaje_no_productivo_matriz INTO porcentaje_no_productivo FROM matriz WHERE id_matriz = p_id_matriz;
+   
+    -- Si no hay registros, iniciar en 1 (PASO 1)
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    -- Calcular las unidades producidas (PASO 2)
+    SET unidades = p_golpes * piezas;
+	
+    -- Calcular las unidades descartadas (PASO 3)
+    SET unidades_descartadas = p_peso_descarte / peso_unidad;
+    SET unidades_descartadas = CAST(unidades_descartadas AS INT);
+
+    -- Calcular las unidades reales (PASO 4)
+    SET unidades_reales = unidades - unidades_descartadas;
+
+    -- Calcular el peso del material productivo (PASO 5)
+    SET peso_material_productivo = unidades_reales * peso_unidad;
+
+    -- Calcular el fleje usado en producción (PASO 6)
+    SET peso_fleje = (peso_material_productivo + p_peso_descarte) * porcentaje_no_productivo;
+
+    -- Calcular el peso del material no productivo (PASO 7)
+    SET peso_material_no_productivo = peso_fleje - (peso_material_productivo + p_peso_descarte);
+
+    -- Validar p_golpes (PASO 3)
+    IF p_golpes < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La cantidad de golpes no puede ser negativo.';
+    END IF;
+
+    -- Validar unidades_descartadas (PASO 3)
+    IF unidades_descartadas < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Las unidades descartadas no pueden ser negativas.';
+    END IF;
+    
+    -- Validar peso_material_productivo (PASO 5)
+    IF peso_material_productivo < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del material productivo no puede ser negativo.';
+    END IF;
+
+    -- Validar peso_material_productivo (PASO 6)
+    IF peso_fleje < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del fleje no puede ser negativo.';
+    END IF;
+
+    -- Validar peso_material_no_productivo (PASO 7)
+    IF peso_material_no_productivo < 0 THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El peso del material no productivo no puede ser negativo.';
+    END IF;
+
+    SET state = 1; -- (PASO 8)
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO produccion (
+        id_produccion,
+        peso_fleje_produccion,
+        golpes_produccion,
+        turno_produccion,
+        peso_material_productivo_produccion,
+        peso_material_no_productivo_produccion,
+        peso_descarte_produccion,
+        unidades_producidas_reales_produccion,
+        unidades_producidas_produccion,
+        unidades_descartadas_produccion,
+        fecha_produccion,
+        id_producto,
+        id_maquina,
+        id_matriz,
+        id_personal,
+        state_produccion
+    ) VALUES (
+        -- (PASO 1)
+        last_id + 1,
+        -- (PASO 6)
+        peso_fleje,
+        p_golpes,
+        p_turno,
+        -- (PASO 5)
+        peso_material_productivo,
+        -- (PASO 7)
+        peso_material_no_productivo,
+        p_peso_descarte,
+        -- (PASO 4)
+        unidades_reales,
+        -- (PASO 2)
+        unidades,
+        -- (PASO 3)
+        unidades_descartadas,
+        p_fecha_produccion,
+        p_id_producto,
+        p_id_maquina,
+        p_id_matriz,
+        p_id_personal,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_producto`(
+    IN p_nombre_producto VARCHAR(30),
+    IN p_peso_unidad_producto FLOAT
+)
+BEGIN
+    
+    DECLARE state INT; -- (PASO 3)
+    DECLARE last_id INT; -- (PASO 1)
+
+    -- Obtener el último id_producto (PASO 1)
+    SELECT MAX(id_producto) INTO last_id FROM producto;
+
+    -- Si no hay registros, iniciar en 1 (PASO 1)
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+	
+    -- Validación del nombre del producto (PASO 1)
+    IF p_nombre_producto IS NULL THEN
+    	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Inserte el nombre del producto.';
+    END IF;
+
+    -- Validación de repetición de nombre del producto (PASO 2)
+    IF EXISTS (SELECT nombre_producto FROM producto WHERE nombre_producto = p_nombre_producto) THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'El nombre del producto no puede repetirse en la base de datos';
+    END IF;
+
+    SET state = 1; -- (PASO 3)     
+
+    -- Insertar el nuevo registro con el id incrementado
+    INSERT INTO producto (
+    	id_producto,
+	nombre_producto,
+	peso_unidad_producto,
+        -- (PASO 3)
+	state_producto
+    ) VALUES (
+        last_id + 1,
+        p_nombre_producto,
+	p_peso_unidad_producto,
+        -- (PASO 3)
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_insertar_role_user`(IN `p_dni_user` INT, IN `p_role_user` VARCHAR(30))
+BEGIN
+	-- Validar si existe el DNI y si el valor del rol es válido
+    IF (SELECT dni_user FROM users WHERE dni_user = p_dni_user) THEN
+	
+		IF (p_role_user IS NOT NULL) THEN
+
+    		-- Insertar el rol en una instancia de usuario
+    		UPDATE users
+    		SET role_user = p_role_user WHERE dni_user = p_dni_user;
+
+		END IF;
+    END IF;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_login_user_query`(IN `p_address_user` VARCHAR(30), IN `p_password_user` VARCHAR(150))
+BEGIN
+    
+    SELECT * FROM users WHERE adress_user = p_address_user AND password_user = p_password_user AND state_users = 1;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_login_user_validation_query`(
+    IN p_adress_user VARCHAR(30)
+)
+BEGIN
+    
+    SELECT role_user FROM users WHERE adress_user = p_adress_user;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_obtain_maquina`(IN `p_id_maquina` INT)
+SELECT * FROM maquina WHERE id_maquina = p_id_maquina$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_obtain_matriz`(IN `p_id_matriz` INT)
+SELECT * FROM matriz WHERE id_matriz = p_id_matriz$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_obtain_produccion`(IN `p_id_produccion` INT)
+SELECT * FROM produccion WHERE id_produccion = p_id_produccion$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_obtain_product`(IN `p_id_producto` INT(30))
+SELECT * FROM producto WHERE id_producto = p_id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_obtain_user_personal`(IN `p_id_user` INT)
+SELECT dni_user, full_name_user FROM users WHERE id_user = p_id_user$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_page_validation_1`(
+    IN p_address_user VARCHAR(50)
+)
+BEGIN
+	
+	-- Verificar usuario
+	SELECT * FROM users WHERE adress_user = p_address_user AND role_user = 'Data Entry' AND state_users = 1;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_page_validation_2`(IN `p_address_user` VARCHAR(50))
+BEGIN
+	
+	-- Verificar usuario
+	SELECT * FROM users WHERE adress_user = p_address_user AND role_user = 'Admin' AND state_users = 1;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_query_register`(IN `p_full_name_user` VARCHAR(50), IN `p_address_user` VARCHAR(50), IN `p_account_name_user` VARCHAR(50), IN `p_password_user` VARCHAR(150), IN `p_dni_user` INT)
+BEGIN
+    
+    DECLARE last_id INT;
+    DECLARE state INT;
+    DECLARE role VARCHAR(50);
+
+    -- Obtener el último id_user
+    SELECT MAX(id_user) INTO last_id FROM users;
+
+    -- Si no hay registros, iniciar en 1
+    IF last_id IS NULL THEN
+        SET last_id = 0;
+    END IF;
+
+    SET role = 'Default';
+    SET state = 0;
+
+    INSERT INTO users (
+	id_user,
+	full_name_user, 
+	adress_user, 
+	account_name_user, 
+	password_user, 
+	dni_user,
+	role_user,
+	state_users
+    ) VALUES (
+        last_id + 1,
+        p_full_name_user,
+	p_address_user,
+	p_account_name_user,
+	p_password_user,
+	p_dni_user,
+	role,
+        state
+    );
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_session_validation_admin`(IN `p_address_user` VARCHAR(30) CHARSET utf8mb4)
+SELECT * FROM users WHERE adress_user = p_address_user AND role_user = 'Admin' AND state_users = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_show_table_users`()
+SELECT dni_user, full_name_user, role_user FROM users WHERE state_users = 1$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_update_maquina`(IN `p_id_maquina` INT, IN `p_nombre_maquina` VARCHAR(30))
+UPDATE maquina
+    SET nombre_maquina = p_nombre_maquina
+WHERE id_maquina = p_id_maquina$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_upgrade_matriz`(IN `p_id_matriz` INT, IN `p_nombre_matriz` VARCHAR(30), IN `p_n_piezas_matriz` INT, IN `p_porcentaje_no_productivo_matriz` FLOAT, IN `p_id_producto` INT)
+UPDATE matriz 
+    SET nombre_matriz = p_nombre_matriz,
+    n_piezas_matriz = p_n_piezas_matriz,
+    porcentaje_no_productivo_matriz = p_porcentaje_no_productivo_matriz,
+    id_producto = p_id_producto
+WHERE id_matriz = p_id_matriz$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_upgrade_product`(IN `p_id_producto` INT, IN `p_nombre_producto` VARCHAR(30), IN `p_peso_unidad_producto` FLOAT)
+UPDATE producto 
+SET nombre_producto = p_nombre_producto,
+peso_unidad_producto = p_peso_unidad_producto
+WHERE id_producto = p_id_producto$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_verify_adress_register`(IN `p_address_user` VARCHAR(50))
+SELECT * FROM users WHERE adress_user = p_address_user$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_verify_dni_register`(IN `p_dni_user` INT)
+SELECT * FROM users WHERE dni_user = p_dni_user$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sp_verify_username_register`(IN `p_account_name_user` VARCHAR(50))
+SELECT * FROM users WHERE account_name_user = p_account_name_user$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`` PROCEDURE `sql_query_validation_user`(IN `p_dni_user` INT)
+SELECT * FROM users WHERE dni_user = p_dni_user$$
+DELIMITER ;
