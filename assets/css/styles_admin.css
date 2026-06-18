@@ -1,0 +1,23 @@
+/* Admin */
+
+body{
+    font-family: 'Roboto', sans-serif;
+}
+
+.cards_container_admin{
+    display: flex;
+    margin: 20px;
+}
+
+.cards_admin{
+    padding: 15px;
+    margin: 5px;
+}
+
+/* Responsive Design */
+
+@media screen and (max-width: 520px){
+    .cards_container_admin{
+        flex-direction: column;
+    }
+}
